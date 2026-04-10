@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>=^.^=</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div class="info">
+	<p><a href="https://github.com/yomotsu/camera-controls">GitHub repo</a></p>
+	<p>Events logged below. Click "Abort" to cancel the <code>update</code> listener via AbortSignal.</p>
+	<button id="abortBtn">Abort update listener</button>
+	<pre id="log" style="background:#111;color:#0f0;padding:8px;max-height:200px;overflow-y:auto;font-size:12px;"></pre>
+</div>
+
+<script async src="https://unpkg.com/es-module-shims@2.6.1/dist/es-module-shims.js"></script>
+<script type="importmap">
+{
+	"imports": {
+		"three": "https://unpkg.com/three@0.178.0/build/three.module.js",
+		"three/addons/": "https://unpkg.com/three@0.178.0/examples/jsm/"
+	}
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import CameraControls from './dist/camera-controls.module.js';
+CameraControls.install( { THREE: THREE } );
+
+const width = window.innerWidth;
+const height = window.innerHeight;
+const clock = new THREE.Clock();
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera( 60, width / height, 0.01, 100 );
+camera.position.set( 0, 0, 5 );
+const renderer = new THREE.WebGLRenderer();
+renderer.setSize( width, height );
+document.body.appendChild( renderer.domElement );
+
+const cameraControls = new CameraControls( camera, renderer.domElement );
+
+const mesh = new THREE.Mesh(
+	new THREE.BoxGeometry( 1, 1, 1 ),
+	new THREE.MeshBasicMaterial( { color: 0xff0000, wireframe: true } )
+);
+scene.add( mesh );
+
+const gridHelper = new THREE.GridHelper( 50, 50 );
+gridHelper.position.y = - 1;
+scene.add( gridHelper );
+
+// --- AbortSignal demo ---
+const controller = new AbortController();
+const log = document.getElementById( 'log' );
+let updateCount = 0;
+
+function appendLog( msg ) {
+	log.textContent += msg + '\n';
+	log.scrollTop = log.scrollHeight;
+}
+
+cameraControls.addEventListener( 'update', () => {
+	updateCount++;
+	appendLog( `update #${ updateCount }` );
+}, { signal: controller.signal } );
+
+cameraControls.addEventListener( 'controlstart', () => {
+	appendLog( '--- controlstart (no signal, always fires) ---' );
+} );
+
+document.getElementById( 'abortBtn' ).addEventListener( 'click', () => {
+	controller.abort();
+	appendLog( '*** AbortController.abort() called — update listener removed ***' );
+	document.getElementById( 'abortBtn' ).disabled = true;
+} );
+
+// --- render loop ---
+( function anim () {
+
+	const delta = clock.getDelta();
+	const updated = cameraControls.update( delta );
+
+	requestAnimationFrame( anim );
+
+	if ( updated ) {
+
+		renderer.render( scene, camera );
+
+	}
+
+} )();
+</script>
+
+</body>
+</html>

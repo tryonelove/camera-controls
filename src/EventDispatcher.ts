@@ -5,23 +5,53 @@ export interface DispatcherEvent {
 	[ key: string ]: any;
 }
 
+export interface AddEventListenerOptions {
+	signal?: AbortSignal;
+}
+
+interface ListenerEntry {
+	listener: Listener;
+	signal?: AbortSignal;
+	abortHandler?: () => void;
+}
+
 export class EventDispatcher {
 
-	private _listeners: { [ type: string ]: Listener[] } = {};
+	private _listeners: { [ type: string ]: ListenerEntry[] } = {};
 
 	/**
 	 * Adds the specified event listener.
 	 * @param type event name
 	 * @param listener handler function
+	 * @param options options with optional AbortSignal to cancel the listener
 	 * @category Methods
 	 */
-	addEventListener( type: string, listener: Listener ): void {
+	addEventListener( type: string, listener: Listener, options?: AddEventListenerOptions ): void {
+
+		const signal = options?.signal;
+
+		if ( signal?.aborted ) return;
 
 		const listeners = this._listeners;
 
 		if ( listeners[ type ] === undefined ) listeners[ type ] = [];
 
-		if ( listeners[ type ].indexOf( listener ) === - 1 ) listeners[ type ].push( listener );
+		const listenerArray = listeners[ type ];
+
+		if ( listenerArray.findIndex( ( entry ) => entry.listener === listener ) !== - 1 ) return;
+
+		const entry: ListenerEntry = { listener };
+
+		if ( signal ) {
+
+			const abortHandler = () => this.removeEventListener( type, listener );
+			entry.signal = signal;
+			entry.abortHandler = abortHandler;
+			signal.addEventListener( 'abort', abortHandler, { once: true } );
+
+		}
+
+		listenerArray.push( entry );
 
 	}
 
@@ -35,7 +65,8 @@ export class EventDispatcher {
 
 		const listeners = this._listeners;
 
-		return listeners[ type ] !== undefined && listeners[ type ].indexOf( listener ) !== - 1;
+		return listeners[ type ] !== undefined &&
+			listeners[ type ].findIndex( ( entry ) => entry.listener === listener ) !== - 1;
 
 	}
 
@@ -52,9 +83,20 @@ export class EventDispatcher {
 
 		if ( listenerArray !== undefined ) {
 
-			const index = listenerArray.indexOf( listener );
+			const index = listenerArray.findIndex( ( entry ) => entry.listener === listener );
 
-			if ( index !== - 1 ) listenerArray.splice( index, 1 );
+			if ( index !== - 1 ) {
+
+				const entry = listenerArray[ index ];
+				if ( entry.signal && entry.abortHandler ) {
+
+					entry.signal.removeEventListener( 'abort', entry.abortHandler );
+
+				}
+
+				listenerArray.splice( index, 1 );
+
+			}
 
 		}
 
@@ -69,12 +111,40 @@ export class EventDispatcher {
 
 		if ( ! type ) {
 
+			for ( const t in this._listeners ) {
+
+				for ( const entry of this._listeners[ t ] ) {
+
+					if ( entry.signal && entry.abortHandler ) {
+
+						entry.signal.removeEventListener( 'abort', entry.abortHandler );
+
+					}
+
+				}
+
+			}
+
 			this._listeners = {};
 			return;
 
 		}
 
-		if ( Array.isArray( this._listeners[ type ] ) ) this._listeners[ type ].length = 0;
+		if ( Array.isArray( this._listeners[ type ] ) ) {
+
+			for ( const entry of this._listeners[ type ] ) {
+
+				if ( entry.signal && entry.abortHandler ) {
+
+					entry.signal.removeEventListener( 'abort', entry.abortHandler );
+
+				}
+
+			}
+
+			this._listeners[ type ].length = 0;
+
+		}
 
 	}
 
@@ -95,7 +165,7 @@ export class EventDispatcher {
 
 			for ( let i = 0, l = array.length; i < l; i ++ ) {
 
-				array[ i ].call( this, event );
+				array[ i ].listener.call( this, event );
 
 			}
 

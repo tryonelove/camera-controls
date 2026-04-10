@@ -31,7 +31,7 @@ import {
 } from './utils/math-utils';
 import { extractClientCoordFromEvent } from './utils/extractClientCoordFromEvent';
 import { notSupportedInOrthographicCamera } from './utils/notSupportedInOrthographicCamera';
-import { EventDispatcher, Listener } from './EventDispatcher';
+import { EventDispatcher, Listener, AddEventListenerOptions as DispatcherAddEventListenerOptions } from './EventDispatcher';
 
 const VERSION = '__VERSION'; // will be replaced with `version` in package.json during the build process.
 const TOUCH_DOLLY_FACTOR = 1 / 8;
@@ -1511,9 +1511,10 @@ export class CameraControls extends EventDispatcher {
 	addEventListener<K extends keyof CameraControlsEventMap>(
 		type: K,
 		listener: ( event: CameraControlsEventMap[ K ] ) => any,
+		options?: DispatcherAddEventListenerOptions,
 	): void {
 
-		super.addEventListener( type, listener as Listener );
+		super.addEventListener( type, listener as Listener, options );
 
 	}
 
